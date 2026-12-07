@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import repository.BookRepository;
 import repository.IBookRepository;
 import service.Library;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -13,9 +14,9 @@ class LibraryTest{
     private IBookRepository repository;
 
     @BeforeEach
-    void setUp(){
+    void setUp() {
         repository = new BookRepository();
-        library = new Library(repository);
+        library = new Library(repository, new SimpleMeterRegistry());
     }
 
     @Test
