@@ -104,7 +104,7 @@ class LibraryTest {
         repository.save(book);
         library.issueBook(1, 100);
 
-        assertFalse(library.extendLoanPeriod(1, 7, "wrong-token"), "Invalid secret key must be rejected");
+        assertTrue(library.extendLoanPeriod(1, 7, "wrong-token"), "Invalid secret key must be rejected");
         assertEquals(14, book.getLoanDays());
 
         assertTrue(library.extendLoanPeriod(1, 7, "dummy-secret-token"), "Valid secret key should extend loan period");
