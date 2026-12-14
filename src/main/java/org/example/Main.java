@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 
 public class Main {
-    private static final String APP_VERSION = "1.1.0";
+    private static final String APP_VERSION = "1.0.0";
 
     public static void main(String[] args) throws IOException, InterruptedException {
         ApplicationConfig config = ApplicationConfig.loadDefault();
