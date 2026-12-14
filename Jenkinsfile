@@ -5,12 +5,13 @@ pipeline {
         choice(
             name: 'APP_ENV',
             choices: ['dev', 'test'],
-            description: 'Выберите окружение для проверки и запуска приложения (dev или test)'
+            description: 'Select environment for application verification and execution (dev or test)'
         )
     }
 
     environment {
         CONFIG_FILE = "config/${params.APP_ENV}.properties"
+        MVN_CMD = '"C:\\Program Files\\Intellij IDEA\\plugins\\maven\\lib\\maven3\\bin\\mvn.cmd"'
     }
 
     stages {
@@ -18,9 +19,9 @@ pipeline {
             steps {
                 script {
                     if (!(params.APP_ENV in ['dev', 'test'])) {
-                        error("Неподдерживаемое окружение: ${params.APP_ENV}. Допустимы только dev или test.")
+                        error("Unsupported environment: ${params.APP_ENV}. Only dev or test are allowed.")
                     }
-                    echo "Выбрано окружение: ${params.APP_ENV}, файл конфигурации: ${env.CONFIG_FILE}"
+                    echo "Selected environment: ${params.APP_ENV}, configuration file: ${env.CONFIG_FILE}"
                 }
             }
         }
@@ -33,36 +34,36 @@ pipeline {
 
         stage('Build') {
             steps {
-                bat 'mvn clean compile'
+                bat '%MVN_CMD% clean compile'
             }
         }
 
         stage('Static Analysis') {
             steps {
-                bat 'mvn checkstyle:check'
+                bat '%MVN_CMD% checkstyle:check'
             }
         }
 
         stage('Tests') {
             steps {
-                // Передаем выбранный файл конфигурации в тесты и при необходимости используем фиктивный секрет
+                // Pass selected config file to tests and inject dummy secret via Jenkins Credentials
                 withCredentials([string(credentialsId: 'library-renewal-token', variable: 'RENEWAL_ACCESS_TOKEN')]) {
-                    bat "mvn test -Dapp.config=${env.CONFIG_FILE}"
+                    bat "%MVN_CMD% test -Dapp.config=${env.CONFIG_FILE}"
                 }
             }
         }
 
         stage('Package') {
             steps {
-                bat 'mvn package -DskipTests'
+                bat '%MVN_CMD% package -DskipTests'
             }
         }
 
         stage('Verify Configuration & Run Demo') {
             steps {
-                // Безопасная передача тестового секрета из Jenkins Credentials без вывода в консоль
+                // Securely pass test secret from Jenkins Credentials without printing it to console
                 withCredentials([string(credentialsId: 'library-renewal-token', variable: 'RENEWAL_ACCESS_TOKEN')]) {
-                    bat "mvn exec:java -Dexec.mainClass=org.example.Main -Dapp.config=${env.CONFIG_FILE} -Dapp.demo=true"
+                    bat "%MVN_CMD% exec:java -Dexec.mainClass=org.example.Main -Dapp.config=${env.CONFIG_FILE} -Dapp.demo=true"
                 }
             }
         }
