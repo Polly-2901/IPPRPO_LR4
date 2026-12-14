@@ -17,10 +17,12 @@ import java.util.Map;
 import java.util.Optional;
 
 public class Main {
+    private static final String APP_VERSION = "1.0.0";
+
     public static void main(String[] args) throws IOException, InterruptedException {
         ApplicationConfig config = ApplicationConfig.loadDefault();
 
-        System.out.println("=== Starting Library Application ===");
+        System.out.println("=== Starting Library Application (v" + APP_VERSION + ") ===");
         System.out.println("Environment: " + config.getEnvironment());
         System.out.println("Max books per reader: " + config.getMaxBooksPerReader());
         System.out.println("Loan period (days): " + config.getLoanPeriodDays());
@@ -48,6 +50,18 @@ public class Main {
                 + " (loan period: " + repository.findById(2).map(Book::getLoanDays).orElse(0) + " days)");
         System.out.println("Issue book 3 to reader 101 (rejected in test due to limit 2, succeeds in dev): " + b3);
 
+        // Smoke verification of expected business rules for the selected environment
+        int expectedIssuedCount = Math.min(3, config.getMaxBooksPerReader());
+        long actualIssuedCount = repository.findAll().stream()
+                .filter(Book::isIssued)
+                .count();
+
+        if (actualIssuedCount != expectedIssuedCount) {
+            System.err.println("[SMOKE-CHECK FAILED] Expected issued books: "
+                    + expectedIssuedCount + ", but got: " + actualIssuedCount);
+            System.exit(1);
+        }
+
         // Demonstrate loan extension using secret from environment variable (without printing the secret)
         if (StringUtils.isNotBlank(config.getRenewalAccessToken())) {
             boolean extended = library.extendLoanPeriod(1, 5, config.getRenewalAccessToken());
@@ -58,7 +72,7 @@ public class Main {
         }
 
         if (demoMode) {
-            System.out.println("=== Demo scenario completed successfully ===");
+            System.out.println("=== Demo scenario and Smoke Verification completed successfully ===");
             return;
         }
 

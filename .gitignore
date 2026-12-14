@@ -1,16 +1,25 @@
-# Результаты сборки Maven
+# Maven build output
 target/
 
-# Файлы IntelliJ IDEA
+# IntelliJ IDEA files
 .idea/
 *.iml
 out/
 
-# Локальные конфигурации с секретами (не должны попадать в Git!)
+# Local configurations and secrets (must not be committed to Git!)
 config/*secret*
 config/*.local.properties
 .env
 
-# Системные файлы
+# Logs and temporary files
+*.log
+logs/
+
+# External deployment and backup artifacts
+Deployment/
+backup/
+previous-application.jar
+
+# OS files
 .DS_Store
 Thumbs.db
