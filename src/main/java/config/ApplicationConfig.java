@@ -93,7 +93,9 @@ public class ApplicationConfig {
         // Read secret only from environment variable (injected via Jenkins Credentials)
         String secretToken = System.getenv(ENV_VAR_RENEWAL_TOKEN);
 
-        logger.info("Configuration loaded successfully [environment={}, max.books.per.reader={}, loan.period.days={}, logging.level={}, secretConfigured={}]",
+        logger.info(
+                "Configuration loaded successfully [environment={}, max.books.per.reader={}, "
+                        + "loan.period.days={}, logging.level={}, secretConfigured={}]",
                 validatedEnv, maxBooks, loanDays, logLevel, StringUtils.isNotBlank(secretToken));
 
         return new ApplicationConfig(validatedEnv, maxBooks, loanDays, logLevel, secretToken);
