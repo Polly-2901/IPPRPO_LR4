@@ -62,57 +62,61 @@ pipeline {
 
         stage('Deploy') {
             steps {
-                script {
-                    bat '''
-                        @echo off
-                        if not exist "target\\%JAR_NAME%" (
-                            echo [ERROR] Artifact target\\%JAR_NAME% was not found!
-                            exit /b 1
-                        )
-                        if not exist "config\\dev.properties" (
-                            echo [ERROR] Configuration config\\dev.properties was not found!
-                            exit /b 1
-                        )
-                        if not exist "config\\test.properties" (
-                            echo [ERROR] Configuration config\\test.properties was not found!
-                            exit /b 1
-                        )
+                bat """
+                    @echo off
+                    if not exist "target\\${env.JAR_NAME}" goto missing_jar
+                    if not exist "config\\dev.properties" goto missing_dev_cfg
+                    if not exist "config\\test.properties" goto missing_test_cfg
 
-                        if not exist "%DEPLOY_DIR%" mkdir "%DEPLOY_DIR%"
-                        if not exist "%DEPLOY_DIR%\\config" mkdir "%DEPLOY_DIR%\\config"
-                        if not exist "%DEPLOY_DIR%\\backup" mkdir "%DEPLOY_DIR%\\backup"
+                    if not exist "${env.DEPLOY_DIR}" mkdir "${env.DEPLOY_DIR}"
+                    if not exist "${env.DEPLOY_DIR}\\config" mkdir "${env.DEPLOY_DIR}\\config"
+                    if not exist "${env.DEPLOY_DIR}\\backup" mkdir "${env.DEPLOY_DIR}\\backup"
 
-                        if exist "%DEPLOY_DIR%\\%JAR_NAME%" (
-                            echo [INFO] Backing up previous version of %JAR_NAME%...
-                            copy /Y "%DEPLOY_DIR%\\%JAR_NAME%" "%DEPLOY_DIR%\\backup\\previous-%JAR_NAME%"
-                            if errorlevel 1 (
-                                echo [ERROR] Failed to create backup! Deployment aborted.
-                                exit /b 1
-                            )
-                        ) else (
-                            echo [INFO] No previous version found in %DEPLOY_DIR% (initial deployment).
-                        )
+                    if exist "${env.DEPLOY_DIR}\\${env.JAR_NAME}" (
+                        echo [INFO] Backing up previous version of ${env.JAR_NAME}...
+                        copy /Y "${env.DEPLOY_DIR}\\${env.JAR_NAME}" "${env.DEPLOY_DIR}\\backup\\previous-${env.JAR_NAME}"
+                        if errorlevel 1 goto backup_failed
+                    ) else (
+                        echo [INFO] No previous version found in ${env.DEPLOY_DIR} (initial deployment).
+                    )
 
-                        echo [INFO] Copying new %JAR_NAME% and configuration files to %DEPLOY_DIR%...
-                        copy /Y "target\\%JAR_NAME%" "%DEPLOY_DIR%\\%JAR_NAME%"
-                        if errorlevel 1 (
-                            echo [ERROR] Failed to copy JAR to %DEPLOY_DIR%!
-                            exit /b 1
-                        )
+                    echo [INFO] Copying new ${env.JAR_NAME} and configuration files to ${env.DEPLOY_DIR}...
+                    copy /Y "target\\${env.JAR_NAME}" "${env.DEPLOY_DIR}\\${env.JAR_NAME}"
+                    if errorlevel 1 goto copy_failed
 
-                        copy /Y "config\\dev.properties" "%DEPLOY_DIR%\\config\\dev.properties"
-                        if errorlevel 1 exit /b 1
+                    copy /Y "config\\dev.properties" "${env.DEPLOY_DIR}\\config\\dev.properties"
+                    if errorlevel 1 goto copy_failed
 
-                        copy /Y "config\\test.properties" "%DEPLOY_DIR%\\config\\test.properties"
-                        if errorlevel 1 exit /b 1
+                    copy /Y "config\\test.properties" "${env.DEPLOY_DIR}\\config\\test.properties"
+                    if errorlevel 1 goto copy_failed
 
-                        if not exist "%DEPLOY_DIR%\\%JAR_NAME%" exit /b 1
-                        if not exist "%DEPLOY_DIR%\\config\\dev.properties" exit /b 1
-                        if not exist "%DEPLOY_DIR%\\config\\test.properties" exit /b 1
+                    if not exist "${env.DEPLOY_DIR}\\${env.JAR_NAME}" goto copy_failed
+                    if not exist "${env.DEPLOY_DIR}\\config\\dev.properties" goto copy_failed
+                    if not exist "${env.DEPLOY_DIR}\\config\\test.properties" goto copy_failed
 
-                        echo [SUCCESS] Deployment files copied and verified in %DEPLOY_DIR%.
-                    '''
-                }
+                    echo [SUCCESS] Deployment files copied and verified in ${env.DEPLOY_DIR}.
+                    exit /b 0
+
+                    :missing_jar
+                    echo [ERROR] Artifact target\\${env.JAR_NAME} was not found!
+                    exit /b 1
+
+                    :missing_dev_cfg
+                    echo [ERROR] Configuration config\\dev.properties was not found!
+                    exit /b 1
+
+                    :missing_test_cfg
+                    echo [ERROR] Configuration config\\test.properties was not found!
+                    exit /b 1
+
+                    :backup_failed
+                    echo [ERROR] Failed to create backup! Deployment aborted.
+                    exit /b 1
+
+                    :copy_failed
+                    echo [ERROR] Failed to copy deployment files to ${env.DEPLOY_DIR}!
+                    exit /b 1
+                """
             }
         }
 
@@ -125,13 +129,15 @@ pipeline {
                             returnStatus: true,
                             script: """
                                 @echo off
-                                set DEPLOYED_CONFIG=%DEPLOY_DIR%\\config\\${params.ENVIRONMENT}.properties
-                                if not exist "%DEPLOYED_CONFIG%" (
-                                    echo [ERROR] Deployed config %DEPLOYED_CONFIG% not found!
-                                    exit /b 1
-                                )
+                                set "DEPLOYED_CONFIG=${env.DEPLOY_DIR}\\config\\${params.ENVIRONMENT}.properties"
+                                if not exist "%DEPLOYED_CONFIG%" goto missing_dep_cfg
                                 echo [INFO] Running deployed application in environment: ${params.ENVIRONMENT}
-                                java -Dapp.config="%DEPLOYED_CONFIG%" -Dapp.demo=true -jar "%DEPLOY_DIR%\\%JAR_NAME%"
+                                java -Dapp.config="%DEPLOYED_CONFIG%" -Dapp.demo=true -jar "${env.DEPLOY_DIR}\\${env.JAR_NAME}"
+                                exit /b %ERRORLEVEL%
+
+                                :missing_dep_cfg
+                                echo [ERROR] Deployed config %DEPLOYED_CONFIG% not found!
+                                exit /b 1
                             """
                         )
                     }
@@ -140,20 +146,22 @@ pipeline {
                         echo "[ERROR] Application run/verification failed with exit code ${status}. Starting rollback..."
                         def rollbackStatus = bat(
                             returnStatus: true,
-                            script: '''
+                            script: """
                                 @echo off
-                                if exist "%DEPLOY_DIR%\\backup\\previous-%JAR_NAME%" (
-                                    copy /Y "%DEPLOY_DIR%\\backup\\previous-%JAR_NAME%" "%DEPLOY_DIR%\\%JAR_NAME%"
-                                    if errorlevel 1 (
-                                        echo [ROLLBACK-ERROR] Failed to restore previous JAR!
-                                        exit /b 1
-                                    )
-                                    echo [ROLLBACK] Previous version of %JAR_NAME% has been restored.
-                                ) else (
-                                    echo [ROLLBACK-ERROR] Rollback impossible: backup\\previous-%JAR_NAME% does not exist!
-                                    exit /b 1
-                                )
-                            '''
+                                if not exist "${env.DEPLOY_DIR}\\backup\\previous-${env.JAR_NAME}" goto no_backup
+                                copy /Y "${env.DEPLOY_DIR}\\backup\\previous-${env.JAR_NAME}" "${env.DEPLOY_DIR}\\${env.JAR_NAME}"
+                                if errorlevel 1 goto rollback_err
+                                echo [ROLLBACK] Previous version of ${env.JAR_NAME} has been restored.
+                                exit /b 0
+
+                                :no_backup
+                                echo [ROLLBACK-ERROR] Rollback impossible: backup\\previous-${env.JAR_NAME} does not exist!
+                                exit /b 1
+
+                                :rollback_err
+                                echo [ROLLBACK-ERROR] Failed to restore previous JAR!
+                                exit /b 1
+                            """
                         )
                         error("Deployment failed at Run and Verify stage (exit code: ${status}).")
                     } else {
