@@ -1,21 +1,21 @@
 package service;
 
-import model.Book;
-import repository.IBookRepository;
-
-import org.apache.commons.lang3.StringUtils;
-
-import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
+import config.ApplicationConfig;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import model.Book;
+import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import repository.IBookRepository;
 
-public class Library{
+import java.util.Optional;
+
+public class Library {
     private static final Logger logger = LoggerFactory.getLogger(Library.class);
     private final IBookRepository bookRepository;
+    private final ApplicationConfig config;
 
     private final Counter operationsTotal;
     private final Counter operationsSuccessTotal;
@@ -26,9 +26,10 @@ public class Library{
     private final Timer operationDuration;
     private final MeterRegistry registry;
 
-    public Library(IBookRepository bookRepository, MeterRegistry registry){
+    public Library(IBookRepository bookRepository, MeterRegistry registry, ApplicationConfig config) {
         this.bookRepository = bookRepository;
         this.registry = registry;
+        this.config = config;
 
         this.operationsTotal = Counter.builder("application_operations_total")
                 .description("Total number of library operations")
@@ -63,6 +64,12 @@ public class Library{
         return operationDuration.record(() -> {
             operationsTotal.increment();
 
+            if (readerId == null) {
+                operationsErrorTotal.increment();
+                logger.warn("Attempt to issue book {} with null readerId", bookId);
+                return false;
+            }
+
             Optional<Book> optionalBook = bookRepository.findById(bookId);
             if (optionalBook.isEmpty()) {
                 operationsErrorTotal.increment();
@@ -86,13 +93,26 @@ public class Library{
                 return false;
             }
 
+            long activeBooksForReader = bookRepository.findAll().stream()
+                    .filter(b -> b.isIssued() && readerId.equals(b.getCurrentReaderId()))
+                    .count();
+
+            if (activeBooksForReader >= config.getMaxBooksPerReader()) {
+                operationsErrorTotal.increment();
+                logger.warn("Reader {} reached max books limit ({}) in environment '{}'",
+                        readerId, config.getMaxBooksPerReader(), config.getEnvironment());
+                return false;
+            }
+
             book.setIssued(true);
             book.setCurrentReaderId(readerId);
+            book.setLoanDays(config.getLoanPeriodDays());
             bookRepository.save(book);
 
             operationsSuccessTotal.increment();
             bookIssueSuccessTotal.increment();
-            logger.info("Book successfully issued to reader: {}", book.getTitle());
+            logger.info("Book '{}' issued to reader {} for {} days [env={}]",
+                    book.getTitle(), readerId, config.getLoanPeriodDays(), config.getEnvironment());
             return true;
         });
     }
@@ -120,11 +140,53 @@ public class Library{
 
             book.setIssued(false);
             book.setCurrentReaderId(null);
+            book.setLoanDays(0);
             bookRepository.save(book);
 
             operationsSuccessTotal.increment();
             bookReturnSuccessTotal.increment();
             logger.info("Book successfully returned: {}", book.getTitle());
+            return true;
+        });
+    }
+
+    /**
+     * Individual task (Variant 1):
+     * Extend book loan period after validating the test access secret key.
+     * The secret is NEVER logged.
+     */
+    public boolean extendLoanPeriod(Integer bookId, int extraDays, String providedAccessToken) {
+        return operationDuration.record(() -> {
+            operationsTotal.increment();
+
+            if (extraDays <= 0) {
+                operationsErrorTotal.increment();
+                logger.warn("Invalid extraDays={} for loan extension of book {}", extraDays, bookId);
+                return false;
+            }
+
+            String configuredSecret = config.getRenewalAccessToken();
+            if (StringUtils.isBlank(configuredSecret) || !configuredSecret.equals(providedAccessToken)) {
+                operationsErrorTotal.increment();
+                logger.warn("Unauthorized attempt to extend loan period for book id: {}", bookId);
+                return false;
+            }
+
+            Optional<Book> optionalBook = bookRepository.findById(bookId);
+            if (optionalBook.isEmpty() || !optionalBook.get().isIssued()) {
+                operationsErrorTotal.increment();
+                bookUnavailableTotal.increment();
+                logger.warn("Cannot extend loan period: book {} does not exist or is not issued", bookId);
+                return false;
+            }
+
+            Book book = optionalBook.get();
+            book.setLoanDays(book.getLoanDays() + extraDays);
+            bookRepository.save(book);
+
+            operationsSuccessTotal.increment();
+            logger.info("Loan period for book '{}' extended by {} days (new loan period: {} days)",
+                    book.getTitle(), extraDays, book.getLoanDays());
             return true;
         });
     }

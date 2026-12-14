@@ -1,41 +1,78 @@
 package org.example;
+
+import config.ApplicationConfig;
 import io.micrometer.prometheus.PrometheusConfig;
 import io.micrometer.prometheus.PrometheusMeterRegistry;
+import model.Book;
+import monitoring.MetricsServer;
+import org.apache.commons.lang3.StringUtils;
+import repository.IBookRepository;
+import service.Library;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import model.Book;
-import monitoring.MetricsServer;
-import repository.IBookRepository;
-import service.Library;
-
 
 public class Main {
     public static void main(String[] args) throws IOException, InterruptedException {
-        PrometheusMeterRegistry registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT); //Этот объект хранит все счётчики и таймеры и умеет формировать из них текст в формате Prometheus.
-        MetricsServer metricsServer = new MetricsServer(8081, registry);
-        metricsServer.start();
+        ApplicationConfig config = ApplicationConfig.loadDefault();
+
+        System.out.println("=== Starting Library Application ===");
+        System.out.println("Environment: " + config.getEnvironment());
+        System.out.println("Max books per reader: " + config.getMaxBooksPerReader());
+        System.out.println("Loan period (days): " + config.getLoanPeriodDays());
+
+        PrometheusMeterRegistry registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+        MetricsServer metricsServer = null;
+        boolean demoMode = Boolean.parseBoolean(System.getProperty("app.demo", "false"));
+
+        if (!demoMode) {
+            metricsServer = new MetricsServer(8081, registry);
+            metricsServer.start();
+        }
 
         IBookRepository repository = new InMemoryBookRepository();
-        Library library = new Library(repository, registry);
+        Library library = new Library(repository, registry, config);
 
-        library.issueBook(1, 101);
-        library.issueBook(1, 102);
-        library.returnBook(1);
+        // Demonstrate configuration impact on issuing books to reader 101
+        boolean b1 = library.issueBook(1, 101);
+        boolean b2 = library.issueBook(2, 101);
+        boolean b3 = library.issueBook(3, 101);
 
-        System.out.println("Приложение запущено. Метрики доступны по http://localhost:8081/metrics");
+        System.out.println("Issue book 1 to reader 101: " + b1
+                + " (loan period: " + repository.findById(1).map(Book::getLoanDays).orElse(0) + " days)");
+        System.out.println("Issue book 2 to reader 101: " + b2
+                + " (loan period: " + repository.findById(2).map(Book::getLoanDays).orElse(0) + " days)");
+        System.out.println("Issue book 3 to reader 101 (rejected in test due to limit 2, succeeds in dev): " + b3);
+
+        // Demonstrate loan extension using secret from environment variable (without printing the secret)
+        if (StringUtils.isNotBlank(config.getRenewalAccessToken())) {
+            boolean extended = library.extendLoanPeriod(1, 5, config.getRenewalAccessToken());
+            System.out.println("Extend loan period for book 1 with test secret from env: " + extended
+                    + " (new loan period: " + repository.findById(1).map(Book::getLoanDays).orElse(0) + " days)");
+        } else {
+            System.out.println("Test renewal key not provided - loan extension skipped.");
+        }
+
+        if (demoMode) {
+            System.out.println("=== Demo scenario completed successfully ===");
+            return;
+        }
+
+        System.out.println("Application started. Metrics available at http://localhost:8081/metrics");
         Thread.currentThread().join();
     }
 
-    static class InMemoryBookRepository implements IBookRepository { //Слово static позволяет создавать его внутри static-метода main без создания лишнего внешнего экземпляра Main, а implements IBookRepository обязывает реализовать все методы интерфейса, чтобы объект можно было передать в Library.
+    static class InMemoryBookRepository implements IBookRepository {
         private final Map<Integer, Book> storage = new HashMap<>();
 
         InMemoryBookRepository() {
-            Book b1 = new Book(1, "Clean Code", "Robert C. Martin");
-            storage.put(1, b1);
+            storage.put(1, new Book(1, "Clean Code", "Robert C. Martin"));
+            storage.put(2, new Book(2, "Effective Java", "Joshua Bloch"));
+            storage.put(3, new Book(3, "Refactoring", "Martin Fowler"));
         }
 
         @Override

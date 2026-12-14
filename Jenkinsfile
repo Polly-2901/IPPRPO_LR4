@@ -1,45 +1,70 @@
 pipeline {
     agent any
 
+    parameters {
+        choice(
+            name: 'APP_ENV',
+            choices: ['dev', 'test'],
+            description: 'Выберите окружение для проверки и запуска приложения (dev или test)'
+        )
+    }
+
+    environment {
+        CONFIG_FILE = "config/${params.APP_ENV}.properties"
+    }
+
     stages {
-        stage('Build') {
+        stage('Validate Environment Parameter') {
             steps {
-                echo '=== ЭТАП 1: Компиляция исходного кода ==='
-                bat '"C:\\Program Files\\Intellij IDEA\\plugins\\maven\\lib\\maven3\\bin\\mvn.cmd" compile'
+                script {
+                    if (!(params.APP_ENV in ['dev', 'test'])) {
+                        error("Неподдерживаемое окружение: ${params.APP_ENV}. Допустимы только dev или test.")
+                    }
+                    echo "Выбрано окружение: ${params.APP_ENV}, файл конфигурации: ${env.CONFIG_FILE}"
+                }
             }
         }
 
-        stage('Test') {
+        stage('Checkout') {
             steps {
-                echo '=== ЭТАП 2: Запуск Unit-тестов ==='
-                bat '"C:\\Program Files\\Intellij IDEA\\plugins\\maven\\lib\\maven3\\bin\\mvn.cmd" test'
+                checkout scm
+            }
+        }
+
+        stage('Build') {
+            steps {
+                bat 'mvn clean compile'
+            }
+        }
+
+        stage('Static Analysis') {
+            steps {
+                bat 'mvn checkstyle:check'
+            }
+        }
+
+        stage('Tests') {
+            steps {
+                // Передаем выбранный файл конфигурации в тесты и при необходимости используем фиктивный секрет
+                withCredentials([string(credentialsId: 'library-renewal-token', variable: 'RENEWAL_ACCESS_TOKEN')]) {
+                    bat "mvn test -Dapp.config=${env.CONFIG_FILE}"
+                }
             }
         }
 
         stage('Package') {
             steps {
-                echo '=== ЭТАП 3: Упаковка приложения в JAR-архив ==='
-                bat '"C:\\Program Files\\Intellij IDEA\\plugins\\maven\\lib\\maven3\\bin\\mvn.cmd" package -DskipTests'
+                bat 'mvn package -DskipTests'
             }
         }
 
-        stage('Custom Maven Command (Dependency Tree)') {
+        stage('Verify Configuration & Run Demo') {
             steps {
-                echo '=== ЭТАП 4 (Индивидуальное задание): Вывод дерева зависимостей ==='
-                bat '"C:\\Program Files\\Intellij IDEA\\plugins\\maven\\lib\\maven3\\bin\\mvn.cmd" dependency:tree'
+                // Безопасная передача тестового секрета из Jenkins Credentials без вывода в консоль
+                withCredentials([string(credentialsId: 'library-renewal-token', variable: 'RENEWAL_ACCESS_TOKEN')]) {
+                    bat "mvn exec:java -Dexec.mainClass=org.example.Main -Dapp.config=${env.CONFIG_FILE} -Dapp.demo=true"
+                }
             }
-        }
-    }
-
-    post {
-        always {
-            echo '=== Сборка завершена ==='
-        }
-        success {
-            echo 'Конвейер выполнен успешно! Все этапы пройдены.'
-        }
-        failure {
-            echo 'Ошибка при выполнении конвейера! Проверьте логи.'
         }
     }
 }
