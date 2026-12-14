@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 
 public class Main {
-    private static final String APP_VERSION = "1.0.0";
+    private static final String APP_VERSION = "1.2.0-broken";
 
     public static void main(String[] args) throws IOException, InterruptedException {
         ApplicationConfig config = ApplicationConfig.loadDefault();
@@ -72,8 +72,8 @@ public class Main {
         }
 
         if (demoMode) {
-            System.out.println("=== Demo scenario and Smoke Verification completed successfully ===");
-            return;
+            System.err.println("[SMOKE-CHECK FAILED] Simulated startup verification failure in v" + APP_VERSION);
+            System.exit(1);
         }
 
         System.out.println("Application started. Metrics available at http://localhost:8081/metrics");
