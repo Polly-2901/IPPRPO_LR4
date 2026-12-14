@@ -86,12 +86,10 @@ class LibraryTest {
         repository.save(new Book(2, "Book 2", "Author 2"));
         repository.save(new Book(3, "Book 3", "Author 3"));
 
-        // In testConfig limit = 2
         assertTrue(library.issueBook(1, 100));
         assertTrue(library.issueBook(2, 100));
         assertFalse(library.issueBook(3, 100), "In test environment, the 3rd book must be rejected due to limit 2");
 
-        // In devConfig limit = 5, loan period = 3 days
         ApplicationConfig devConfig = new ApplicationConfig("dev", 5, 3, "DEBUG", "dummy-secret-token");
         Library devLibrary = new Library(repository, new SimpleMeterRegistry(), devConfig);
 
@@ -130,29 +128,23 @@ class LibraryTest {
     @Test
     @DisplayName("Test 8 (Lab 7): Handle invalid configurations and missing configuration file")
     void testInvalidConfigurationsThrowException(@TempDir Path tempDir) throws IOException {
-        // 1. File does not exist
         assertThrows(ConfigurationException.class,
                 () -> ApplicationConfig.loadFromFile(tempDir.resolve("missing.properties").toString()));
 
-        // 2. Path is blank
         assertThrows(ConfigurationException.class, () -> ApplicationConfig.loadFromFile(""));
 
-        // 3. Required parameter is missing
         Path missingParam = tempDir.resolve("missing-param.properties");
         Files.writeString(missingParam, "app.environment=dev\nmax.books.per.reader=5\n");
         assertThrows(ConfigurationException.class, () -> ApplicationConfig.loadFromFile(missingParam.toString()));
 
-        // 4. Non-numeric value for integer parameter
         Path nonNumeric = tempDir.resolve("non-numeric.properties");
         Files.writeString(nonNumeric, "app.environment=dev\nmax.books.per.reader=abc\nloan.period.days=5\n");
         assertThrows(ConfigurationException.class, () -> ApplicationConfig.loadFromFile(nonNumeric.toString()));
 
-        // 5. Invalid loan period (<= 0)
         Path invalidDays = tempDir.resolve("invalid-days.properties");
         Files.writeString(invalidDays, "app.environment=dev\nmax.books.per.reader=5\nloan.period.days=0\n");
         assertThrows(ConfigurationException.class, () -> ApplicationConfig.loadFromFile(invalidDays.toString()));
 
-        // 6. Unsupported environment
         Path badEnv = tempDir.resolve("bad-env.properties");
         Files.writeString(badEnv, "app.environment=staging\nmax.books.per.reader=5\nloan.period.days=5\n");
         assertThrows(ConfigurationException.class, () -> ApplicationConfig.loadFromFile(badEnv.toString()));

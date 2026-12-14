@@ -39,11 +39,6 @@ public class ApplicationConfig {
         this.renewalAccessToken = renewalAccessToken;
     }
 
-    /**
-     * Resolves the configuration file path with priority:
-     * 1) System property -Dapp.config=...
-     * 2) Environment variable APP_CONFIG=...
-     */
     public static ApplicationConfig loadDefault() {
         String configPath = System.getProperty(SYS_PROP_CONFIG);
         if (StringUtils.isBlank(configPath)) {

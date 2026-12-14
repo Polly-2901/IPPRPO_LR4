@@ -150,11 +150,6 @@ public class Library {
         });
     }
 
-    /**
-     * Individual task (Variant 1):
-     * Extend book loan period after validating the test access secret key.
-     * The secret is NEVER logged.
-     */
     public boolean extendLoanPeriod(Integer bookId, int extraDays, String providedAccessToken) {
         return operationDuration.record(() -> {
             operationsTotal.increment();
