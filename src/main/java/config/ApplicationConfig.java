@@ -85,7 +85,6 @@ public class ApplicationConfig {
             logLevel = logLevel.trim();
         }
 
-        // Read secret only from environment variable (injected via Jenkins Credentials)
         String secretToken = System.getenv(ENV_VAR_RENEWAL_TOKEN);
 
         logger.info(

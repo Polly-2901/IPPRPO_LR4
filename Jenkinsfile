@@ -62,6 +62,7 @@ pipeline {
 
         stage('Deploy') {
             steps {
+<<<<<<< HEAD
                 script {
                     def deployScript = """@echo off
 set "DEPLOY_DIR=${env.DEPLOY_DIR}"
@@ -176,6 +177,10 @@ exit /b 0
                     } else {
                         echo "[SUCCESS] Run and Verify passed for ${params.ENVIRONMENT}."
                     }
+=======
+                withCredentials([string(credentialsId: 'library-renewal-token', variable: 'RENEWAL_ACCESS_TOKEN')]) {
+                    bat "%MVN_CMD% exec:java -Dexec.mainClass=org.example.Main -Dapp.config=${env.CONFIG_FILE} -Dapp.demo=true"
+>>>>>>> d260ac9 (Fixted Ep4)
                 }
             }
         }
