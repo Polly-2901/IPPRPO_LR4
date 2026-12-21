@@ -50,7 +50,6 @@ public class Main {
                 + " (loan period: " + repository.findById(2).map(Book::getLoanDays).orElse(0) + " days)");
         System.out.println("Issue book 3 to reader 101 (rejected in test due to limit 2, succeeds in dev): " + b3);
 
-        // Smoke verification of expected business rules for the selected environment
         int expectedIssuedCount = Math.min(3, config.getMaxBooksPerReader());
         long actualIssuedCount = repository.findAll().stream()
                 .filter(Book::isIssued)
@@ -62,7 +61,6 @@ public class Main {
             System.exit(1);
         }
 
-        // Demonstrate loan extension using secret from environment variable (without printing the secret)
         if (StringUtils.isNotBlank(config.getRenewalAccessToken())) {
             boolean extended = library.extendLoanPeriod(1, 5, config.getRenewalAccessToken());
             System.out.println("Extend loan period for book 1 with test secret from env: " + extended
@@ -71,15 +69,15 @@ public class Main {
             System.out.println("Test renewal key not provided - loan extension skipped.");
         }
 
-        if (demoMode) {
-            System.err.println("[SMOKE-CHECK FAILED] Simulated startup verification failure in v" + APP_VERSION);
-            System.exit(1);
-        }
+//         if (demoMode) {
+//             System.err.println("[SMOKE-CHECK FAILED] Simulated startup verification failure in v" + APP_VERSION);
+//             System.exit(1);
+//         }
 
-//        if (demoMode) {
-//            System.out.println("=== Demo scenario and Smoke Verification completed successfully ===");
-//            return;
-//        }
+       if (demoMode) {
+            System.out.println("=== Demo scenario and Smoke Verification completed successfully ===");
+            return;
+        }
 
         System.out.println("Application started. Metrics available at http://localhost:8081/metrics");
         Thread.currentThread().join();
