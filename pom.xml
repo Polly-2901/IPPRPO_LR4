@@ -62,6 +62,7 @@
                 <version>3.2.5</version>
                 <configuration>
                     <argLine>-Dfile.encoding=UTF-8</argLine>
+                    <failIfNoTests>false</failIfNoTests>
                 </configuration>
             </plugin>
 
@@ -114,6 +115,12 @@
                 <version>3.1.0</version>
                 <configuration>
                     <mainClass>org.example.Main</mainClass>
+                    <systemProperties>
+                        <systemProperty>
+                            <key>app.config</key>
+                            <value>config/dev.properties</value>
+                        </systemProperty>
+                    </systemProperties>
                 </configuration>
             </plugin>
         </plugins>

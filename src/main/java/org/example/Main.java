@@ -1,13 +1,18 @@
 package org.example;
 
 import config.ApplicationConfig;
+import config.ConfigurationException;
 import io.micrometer.prometheus.PrometheusConfig;
 import io.micrometer.prometheus.PrometheusMeterRegistry;
 import model.Book;
 import monitoring.MetricsServer;
 import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import repository.IBookRepository;
+import service.ConsoleNotificationService;
 import service.Library;
+import service.NotificationService;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -17,15 +22,23 @@ import java.util.Map;
 import java.util.Optional;
 
 public class Main {
-    private static final String APP_VERSION = "1.2.0-broken";
+    private static final Logger logger = LoggerFactory.getLogger(Main.class);
+    private static final String APP_VERSION = "1.3.0";
 
     public static void main(String[] args) throws IOException, InterruptedException {
-        ApplicationConfig config = ApplicationConfig.loadDefault();
+        ApplicationConfig config;
+        try {
+            config = ApplicationConfig.loadDefault();
+        } catch (ConfigurationException ex) {
+            logger.error("Configuration loading failed: {}", ex.getMessage());
+            System.err.println("[CONFIG ERROR] " + ex.getMessage());
+            System.exit(1);
+            return;
+        }
 
-        System.out.println("=== Starting Library Application (v" + APP_VERSION + ") ===");
-        System.out.println("Environment: " + config.getEnvironment());
-        System.out.println("Max books per reader: " + config.getMaxBooksPerReader());
-        System.out.println("Loan period (days): " + config.getLoanPeriodDays());
+        logger.info("=== Starting Library Application (v{}) ===", APP_VERSION);
+        logger.info("Environment: {}, maxBooksPerReader: {}, loanPeriodDays: {}",
+                config.getEnvironment(), config.getMaxBooksPerReader(), config.getLoanPeriodDays());
 
         PrometheusMeterRegistry registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
         MetricsServer metricsServer = null;
@@ -37,7 +50,8 @@ public class Main {
         }
 
         IBookRepository repository = new InMemoryBookRepository();
-        Library library = new Library(repository, registry, config);
+        NotificationService notificationService = new ConsoleNotificationService();
+        Library library = new Library(repository, registry, config, notificationService);
 
         // Demonstrate configuration impact on issuing books to reader 101
         boolean b1 = library.issueBook(1, 101);
@@ -56,26 +70,25 @@ public class Main {
                 .count();
 
         if (actualIssuedCount != expectedIssuedCount) {
-            System.err.println("[SMOKE-CHECK FAILED] Expected issued books: "
-                    + expectedIssuedCount + ", but got: " + actualIssuedCount);
+            logger.error("[SMOKE-CHECK FAILED] Expected issued books: {}, but got: {}",
+                    expectedIssuedCount, actualIssuedCount);
             System.exit(1);
         }
 
+        // Demonstrate negative scenario (invalid bookId) without crashing the app
+        library.issueBook(-1, 101);
+
+        // Demonstrate loan extension using secret from environment variable (without printing the secret)
         if (StringUtils.isNotBlank(config.getRenewalAccessToken())) {
             boolean extended = library.extendLoanPeriod(1, 5, config.getRenewalAccessToken());
             System.out.println("Extend loan period for book 1 with test secret from env: " + extended
                     + " (new loan period: " + repository.findById(1).map(Book::getLoanDays).orElse(0) + " days)");
         } else {
-            System.out.println("Test renewal key not provided - loan extension skipped.");
+            logger.info("Test renewal key not provided - loan extension skipped.");
         }
 
-//         if (demoMode) {
-//             System.err.println("[SMOKE-CHECK FAILED] Simulated startup verification failure in v" + APP_VERSION);
-//             System.exit(1);
-//         }
-
-       if (demoMode) {
-            System.out.println("=== Demo scenario and Smoke Verification completed successfully ===");
+        if (demoMode) {
+            logger.info("=== Demo scenario and Smoke Verification completed successfully ===");
             return;
         }
 
