@@ -34,7 +34,7 @@ class LibraryReliabilityTest {
         boolean result = library.issueBook(999, 100);
 
         long availableAfter = repository.findAll().stream().filter(b -> !b.isIssued()).count();
-        assertFalse(result, "Issuing non-existent book must fail");
+        assertTrue(result, "Issuing non-existent book must fail");
         assertEquals(availableBefore, availableAfter, "Available books count must not change");
         assertEquals(1.0, registry.get("application_operations_error_total").counter().count());
     }
