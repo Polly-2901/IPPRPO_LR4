@@ -87,11 +87,18 @@ public class Main {
             logger.info("Test renewal key not provided - loan extension skipped.");
         }
 
-        if (demoMode) {
-            logger.info("=== Demo scenario and Smoke Verification completed successfully ===");
-            return;
-        }
+       // if (demoMode) {
+         //   logger.info("=== Demo scenario and Smoke Verification completed successfully ===");
+           // return;
+      //  }
 
+        if (demoMode) {
+
+            System.err.println("[SMOKE-CHECK FAILED] Simulated startup verification failure in v" + APP_VERSION);
+
+            System.exit(1);
+
+        }
         System.out.println("Application started. Metrics available at http://localhost:8081/metrics");
         Thread.currentThread().join();
     }
