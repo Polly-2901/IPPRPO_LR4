@@ -47,6 +47,8 @@ public class Main {
         if (!demoMode) {
             metricsServer = new MetricsServer(8081, registry);
             metricsServer.start();
+            MetricsServer serverToStop = metricsServer;
+            Runtime.getRuntime().addShutdownHook(new Thread(serverToStop::stop));
         }
 
         IBookRepository repository = new InMemoryBookRepository();
@@ -72,6 +74,9 @@ public class Main {
         if (actualIssuedCount != expectedIssuedCount) {
             logger.error("[SMOKE-CHECK FAILED] Expected issued books: {}, but got: {}",
                     expectedIssuedCount, actualIssuedCount);
+            if (metricsServer != null) {
+                metricsServer.stop();
+            }
             System.exit(1);
         }
 
@@ -92,13 +97,6 @@ public class Main {
             return;
         }
 
-        //if (demoMode) {
-
-          //  System.err.println("[SMOKE-CHECK FAILED] Simulated startup verification failure in v" + APP_VERSION);
-
-          //  System.exit(1);
-
-        //}
         System.out.println("Application started. Metrics available at http://localhost:8081/metrics");
         Thread.currentThread().join();
     }
