@@ -105,7 +105,7 @@ class LibraryReliabilityTest {
 
         boolean result = resilientLibrary.issueBook(1, 100);
 
-        assertFalse(result, "Main book issuance must succeed even if notification service fails");
+        assertTrue(result, "Main book issuance must succeed even if notification service fails");
         assertTrue(repository.findById(1).orElseThrow().isIssued());
         assertEquals(1.0, registry.get("library_notification_failures_total").counter().count());
     }
